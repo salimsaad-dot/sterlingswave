@@ -28,7 +28,12 @@ export const SHOP = {
   whatsapp: "233577428684",
   currency: "GH₵",
   area: "Accra",
-  snapchat: "https://www.snapchat.com/add/nawafdikerni",
+  // Nawaf wants orders in his Snapchat (3 Dec). Snapchat can't pre-fill a message, so the site
+  // copies the order and opens his profile; the customer pastes it in the chat. "whatsapp" = old way.
+  orderVia: "snapchat",
+  // PREVIEW: Salim's Snapchat for testing (3 Dec). Switch both lines to "nawafdikerni" when handing over.
+  snapUser: "s_saad20235366",
+  snapchat: "https://www.snapchat.com/add/s_saad20235366",
   tiktok: "",    // none yet (empty = hidden)
   instagram: "", // none yet (empty = hidden)
 };

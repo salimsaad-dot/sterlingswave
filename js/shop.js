@@ -1,9 +1,27 @@
-// Sterlings Wave · the shop page: items, bag, and the WhatsApp order.
+// Sterling's Wave · the shop page: items, bag, and the order (Snapchat or WhatsApp, see SHOP.orderVia).
 import { getProducts, CATEGORIES, SHOP, LIVE, money, fromPrice, samePrice, isSoldOut, cover, categoryLabel, isNew } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const wa = (text) => `https://wa.me/${SHOP.whatsapp}?text=${encodeURIComponent(text)}`;
+const SNAP = SHOP.orderVia === "snapchat" && Boolean(SHOP.snapUser);
+const SNAP_URL = `https://www.snapchat.com/add/${encodeURIComponent(SHOP.snapUser || "")}`;
+/** Copy text for the customer to paste in Snapchat. Must run inside the tap (browsers require it). */
+function copyText(text) {
+  const fallback = () => {
+    const t = document.createElement("textarea"); t.value = text; t.setAttribute("readonly", "");
+    t.style.cssText = "position:fixed;top:0;left:0;opacity:0"; document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {} t.remove(); return ok;
+  };
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => true, fallback);
+  return Promise.resolve(fallback());
+}
+/** Point a link at the shop's chat. On Snapchat the message is copied first, then the profile opens. */
+function chatLink(el, text) {
+  if (!SNAP) { el.href = wa(text); return; }
+  el.href = SNAP_URL;
+  el.onclick = () => { copyText(text).then((ok) => toast(ok ? "Message copied. In Snapchat, tap Chat, then paste it." : "In Snapchat, tap Chat and type your message.")); };
+}
 
 let products = [];
 let filter = "all";
@@ -125,7 +143,7 @@ function openProduct(id) {
   $("pPreNote").hidden = !current.preorder || sold;
   $("pAddLabel").textContent = current.preorder ? "Pre-order" : "Add to bag";
   $("pSold").hidden = !sold;
-  $("pAskWa").href = wa(`Hello ${SHOP.name}! I'd like to pre-order the ${current.name}.\n*Size:* \nPlease let me know if you can bring it in. Thank you!`);
+  chatLink($("pAskWa"), `Hello ${SHOP.name}! I'd like to pre-order the ${current.name}.\n*Size:* \nPlease let me know if you can bring it in. Thank you!`);
   updateTotal();
   sheet.showModal();
   sheet.querySelector(".sheet-in").scrollTop = 0;
@@ -220,7 +238,8 @@ export function orderText(lines, { name, how, area, note }) {
   out.push(`*Name:* ${name}`);
   if (note) out.push(`*Note:* ${note}`);
   out.push("", how === "Delivery" ? "Please confirm my order, the delivery fee and how to pay. Thank you!" : "Please confirm my order, how to pay and where to pick up. Thank you!");
-  return out.join("\n");
+  const msg = out.join("\n");
+  return SNAP ? msg.replace(/\*([^*\n]+)\*/g, "$1") : msg;
 }
 
 checkout.addEventListener("submit", (e) => {
@@ -238,7 +257,14 @@ checkout.addEventListener("submit", (e) => {
     return;
   }
   $("cErr").textContent = "";
-  window.open(wa(orderText(bagLines(), { name, how, area, note })), "_blank", "noopener");
+  const text = orderText(bagLines(), { name, how, area, note });
+  if (SNAP) {
+    $("sentText").value = text;
+    copyText(text).then((ok) => { $("sentCopied").hidden = !ok; $("sentNotCopied").hidden = ok; });
+    window.open(SNAP_URL, "_blank", "noopener");
+  } else {
+    window.open(wa(text), "_blank", "noopener");
+  }
   checkout.hidden = true;
   $("sent").hidden = false;
 });
@@ -287,10 +313,12 @@ async function load() {
 $("retry").addEventListener("click", load);
 
 $("previewStrip").hidden = LIVE;
-$("askWa").href = wa(`Hello ${SHOP.name}! I have a question.`);
-$("wholesaleWa").href = wa(`Hello ${SHOP.name}! I'd like to ask about wholesale prices. I'm interested in: `);
-$("preWa").href = wa(`Hello ${SHOP.name}! When is the next restock? I'm looking for: `);
-for (const k of ["snapchat", "tiktok", "instagram"]) if (SHOP[k]) { $(k).href = SHOP[k]; $(k).hidden = false; }
+chatLink($("askWa"), `Hello ${SHOP.name}! I have a question.`);
+chatLink($("wholesaleWa"), `Hello ${SHOP.name}! I'd like to ask about wholesale prices. I'm interested in: `);
+chatLink($("preWa"), `Hello ${SHOP.name}! When is the next restock? I'm looking for: `);
+for (const k of ["snapchat", "tiktok", "instagram"]) if (SHOP[k] && !(SNAP && k === "snapchat")) { $(k).href = SHOP[k]; $(k).hidden = false; }
+$("copyAgain").addEventListener("click", () => copyText($("sentText").value).then((ok) => toast(ok ? "Order copied. Paste it in the Snapchat chat." : "Press and hold the order text to copy it.")));
+$("openSnap").href = SNAP_URL;
 $("year").textContent = new Date().getFullYear();
 const header = $("header");
 const onScroll = () => header.classList.toggle("scrolled", window.scrollY > 10);
