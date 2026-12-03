@@ -220,7 +220,7 @@ checkout.querySelectorAll("input").forEach((el) => el.addEventListener("input", 
 }));
 
 /** The WhatsApp message the shop receives. In-stock items and pre-orders are listed separately. */
-export function orderText(lines, { name, how, area, note }) {
+export function orderText(lines, { name, how, area, note }, via = SNAP ? "snapchat" : "whatsapp") {
   const row = (l, n) => {
     const what = [l.option === "One size" ? l.option : `size ${l.option}`, l.choice].filter(Boolean).join(", ");
     return `${n}. ${l.p.name} (${what}) × ${l.qty} = ${money(l.price * l.qty)}`;
@@ -239,7 +239,7 @@ export function orderText(lines, { name, how, area, note }) {
   if (note) out.push(`*Note:* ${note}`);
   out.push("", how === "Delivery" ? "Please confirm my order, the delivery fee and how to pay. Thank you!" : "Please confirm my order, how to pay and where to pick up. Thank you!");
   const msg = out.join("\n");
-  return SNAP ? msg.replace(/\*([^*\n]+)\*/g, "$1") : msg;
+  return via === "snapchat" ? msg.replace(/\*([^*\n]+)\*/g, "$1") : msg;   // *bold* is WhatsApp-only
 }
 
 checkout.addEventListener("submit", (e) => {
@@ -257,8 +257,10 @@ checkout.addEventListener("submit", (e) => {
     return;
   }
   $("cErr").textContent = "";
-  const text = orderText(bagLines(), { name, how, area, note });
-  if (SNAP) {
+  const viaWa = !SNAP || e.submitter?.id === "waBackup";   // "No Snapchat? Order on WhatsApp"
+  const text = orderText(bagLines(), { name, how, area, note }, viaWa ? "whatsapp" : "snapchat");
+  $("sentSnap").hidden = viaWa; $("sentWa").hidden = !viaWa;
+  if (!viaWa) {
     $("sentText").value = text;
     copyText(text).then((ok) => { $("sentCopied").hidden = !ok; $("sentNotCopied").hidden = ok; });
     window.open(SNAP_URL, "_blank", "noopener");
