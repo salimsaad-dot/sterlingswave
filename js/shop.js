@@ -1,5 +1,5 @@
 // Sterling's Wave · the shop page: items, bag, and the order (Snapchat or WhatsApp, see SHOP.orderVia).
-import { getProducts, CATEGORIES, SHOP, LIVE, money, fromPrice, samePrice, isSoldOut, cover, categoryLabel, isNew } from "./store.js";
+import { getProducts, CATEGORIES, SHOP, LIVE, money, fromPrice, samePrice, isSoldOut, cover, categoryLabel, isNew, newOrderRef, saveOrder } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -220,7 +220,7 @@ checkout.querySelectorAll("input").forEach((el) => el.addEventListener("input", 
 }));
 
 /** The WhatsApp message the shop receives. In-stock items and pre-orders are listed separately. */
-export function orderText(lines, { name, how, area, note }, via = SNAP ? "snapchat" : "whatsapp") {
+export function orderText(lines, { name, how, area, note, ref }, via = SNAP ? "snapchat" : "whatsapp") {
   const row = (l, n) => {
     const what = [l.option === "One size" ? l.option : `size ${l.option}`, l.choice].filter(Boolean).join(", ");
     return `${n}. ${l.p.name} (${what}) × ${l.qty} = ${money(l.price * l.qty)}`;
@@ -237,6 +237,7 @@ export function orderText(lines, { name, how, area, note }, via = SNAP ? "snapch
   out.push(how === "Delivery" ? `*Delivery to:* ${area}` : "*Pick up*");
   out.push(`*Name:* ${name}`);
   if (note) out.push(`*Note:* ${note}`);
+  if (ref) out.push(`*Order code:* ${ref}`);
   out.push("", how === "Delivery" ? "Please confirm my order, the delivery fee and how to pay. Thank you!" : "Please confirm my order, how to pay and where to pick up. Thank you!");
   const msg = out.join("\n");
   return via === "snapchat" ? msg.replace(/\*([^*\n]+)\*/g, "$1") : msg;   // *bold* is WhatsApp-only
@@ -258,7 +259,9 @@ checkout.addEventListener("submit", (e) => {
   }
   $("cErr").textContent = "";
   const viaWa = !SNAP || e.submitter?.id === "waBackup";   // "No Snapchat? Order on WhatsApp"
-  const text = orderText(bagLines(), { name, how, area, note }, viaWa ? "whatsapp" : "snapchat");
+  const ref = newOrderRef();   // same code in the chat message and on the owner's Orders list
+  const lines = bagLines();
+  const text = orderText(lines, { name, how, area, note, ref }, viaWa ? "whatsapp" : "snapchat");
   $("sentSnap").hidden = viaWa; $("sentWa").hidden = !viaWa;
   if (!viaWa) {
     $("sentText").value = text;
@@ -267,6 +270,10 @@ checkout.addEventListener("submit", (e) => {
   } else {
     window.open(wa(text), "_blank", "noopener");
   }
+  // Keep a copy for the owner's Orders list. Never blocks or bothers the customer.
+  saveOrder(ref, { name, how, area: how === "Delivery" ? area : "", note, via: viaWa ? "whatsapp" : "snapchat",
+    items: lines.map((l) => ({ id: l.p.id, name: l.p.name, option: l.option, choice: l.choice, qty: l.qty, price: l.price, pre: l.pre })) })
+    .catch(() => {});
   checkout.hidden = true;
   $("sent").hidden = false;
 });
